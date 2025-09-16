@@ -1,0 +1,72 @@
+FROM ubuntu:24.04 AS build
+
+# Install build dependencies
+RUN apt-get update && apt-get install -y \
+    build-essential \
+    libpcre3-dev \
+    zlib1g-dev \
+    wget \
+    && rm -rf /var/lib/apt/lists/*
+
+
+# Set versions (pinning for reproducibility)
+ENV NGINX_VERSION=1.29.1
+
+WORKDIR /usr/src
+
+# Download Nginx
+RUN wget http://nginx.org/download/nginx-${NGINX_VERSION}.tar.gz \
+    && tar -xvzf nginx-${NGINX_VERSION}.tar.gz
+
+# Build Nginx with modules
+WORKDIR /usr/src/nginx-${NGINX_VERSION}
+RUN ./configure \
+    --prefix=/etc/nginx \
+    --sbin-path=/usr/sbin/nginx \
+    --conf-path=/etc/nginx/nginx.conf \
+    --error-log-path=/var/log/nginx/error.log \
+    --http-log-path=/var/log/nginx/access.log \
+    && make && make install
+
+# Final runtime image
+FROM ubuntu:24.04
+LABEL maintainer="VolgaCTF"
+
+ARG UID=2600
+ARG GID=2600
+ARG BUILD_DATE
+ARG BUILD_VERSION
+ARG VCS_REF
+
+LABEL org.label-schema.schema-version="1.0"
+LABEL org.label-schema.name="volgactf-final-nginx"
+LABEL org.label-schema.description="VolgaCTF Final nginx checker – provides a Dockerfile with a custom built Nginx for checkers"
+LABEL org.label-schema.url="https://volgactf.ru/en"
+LABEL org.label-schema.vcs-url="https://github.com/VolgaCTF/volgactf-final-nginx-checker"
+LABEL org.label-schema.vcs-ref=$VCS_REF
+LABEL org.label-schema.version=$BUILD_VERSION
+
+RUN apt-get update && apt-get install -y \
+    libpcre3 \
+    zlib1g \ 
+    && rm -rf /var/lib/apt/lists/*
+
+# Copy Nginx from build stage
+COPY --from=build /usr/sbin/nginx /usr/sbin/nginx
+COPY --from=build /etc/nginx /etc/nginx
+COPY --from=build /var/log/nginx /var/log/nginx
+
+# Create necessary dirs and change permissions
+RUN mkdir -p /var/cache/nginx /var/run/nginx \
+    && groupadd -g ${GID} -r nginx \
+    && useradd -u ${UID} -r -g nginx -d /nonexistent -s /sbin/nologin nginx \
+    && chown -R nginx:nginx /etc/nginx \
+    && chown -R nginx:nginx /var/log/nginx \
+    && chown -R nginx:nginx /var/cache/nginx \
+    && chown -R nginx:nginx /var/run/nginx \
+    && ln -sf /dev/stdout /var/log/nginx/access.log \
+    && ln -sf /dev/stderr /var/log/nginx/error.log
+
+STOPSIGNAL SIGTERM
+
+CMD ["nginx", "-g", "daemon off;"]
