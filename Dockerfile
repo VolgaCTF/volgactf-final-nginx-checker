@@ -1,16 +1,17 @@
-FROM ubuntu:24.04 AS build
+FROM debian:13-slim AS build
 
 # Install build dependencies
 RUN apt-get update && apt-get install -y \
     build-essential \
-    libpcre3-dev \
+    libpcre2-dev \
     zlib1g-dev \
     wget \
+    ca-certificates \
     && rm -rf /var/lib/apt/lists/*
 
 
 # Set versions (pinning for reproducibility)
-ENV NGINX_VERSION=1.29.1
+ENV NGINX_VERSION=1.31.5
 
 WORKDIR /usr/src
 
@@ -36,7 +37,7 @@ RUN ./configure \
     && make && make install
 
 # Final runtime image
-FROM ubuntu:24.04
+FROM debian:13-slim
 LABEL maintainer="VolgaCTF"
 
 ARG UID=2600
@@ -54,7 +55,7 @@ LABEL org.label-schema.vcs-ref=$VCS_REF
 LABEL org.label-schema.version=$BUILD_VERSION
 
 RUN apt-get update && apt-get install -y \
-    libpcre3 \
+    libpcre2-8-0 \
     zlib1g \ 
     && rm -rf /var/lib/apt/lists/*
 
